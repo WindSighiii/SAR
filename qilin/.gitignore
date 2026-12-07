@@ -1,0 +1,11 @@
+Qilin/
+Qwen3-Embedding-0.6B/
+note_embeddings/
+note_sids*.parquet
+note_sids*.npz
+sid_alignment/
+search_alignment/
+search_sid_ranking/
+recommendation_alignment/
+*.log
+__pycache__/
