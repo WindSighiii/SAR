@@ -4,10 +4,12 @@ import json
 from pathlib import Path
 
 import pyarrow.parquet as pq
+from note_text import load_notes as load_note_records
+from note_text import load_tokenizer, write_note_fields
 
 
 SYSTEM = "你是小红书的智能助手，熟悉小红书平台的内容和用户需求，能够帮助用户完成各种任务。"
-FORWARD_USER = "请根据以下笔记的标题和正文生成对应的语义 SID。\n\n标题：{title}\n正文：{content}"
+FORWARD_USER = "请根据以下笔记的标题和正文生成对应的语义 SID。\n\n{note_text}"
 REVERSE_USER = "请根据以下语义 SID 生成对应笔记的标题和正文。\n\n语义 SID：{sid}"
 
 
@@ -15,13 +17,37 @@ def text(value):
     return "" if value is None else str(value)
 
 
-def write_example(handle, user, assistant, note_idx):
+def clean(value):
+    value = text(value)
+    return "" if value.strip().lower() in {"none", "nan", "<na>"} else value
+
+
+def load_sids(path):
+    names = set(pq.read_schema(path).names)
+    if "sid" in names:
+        table = pq.read_table(path, columns=["note_idx", "sid"])
+        return {int(i): clean(s) for i, s in zip(
+            table["note_idx"].to_numpy(), table["sid"].to_pylist()
+        ) if clean(s)}
+    table = pq.read_table(path, columns=["note_idx", "sid_a", "sid_b", "sid_c", "collision_slot"])
+    return {
+        int(i): f"<a_{int(a)}><b_{int(b)}><c_{int(c)}><d_{int(d)}>"
+        for i, a, b, c, d in zip(
+            table["note_idx"].to_numpy(), table["sid_a"].to_numpy(),
+            table["sid_b"].to_numpy(), table["sid_c"].to_numpy(),
+            table["collision_slot"].to_numpy()
+        )
+    }
+
+
+def write_example(handle, user, assistant, note_idx, task):
     record = {
-        "messages": [
+        "task": task,
+        "prompt": [
             {"role": "system", "content": SYSTEM},
             {"role": "user", "content": user},
-            {"role": "assistant", "content": assistant},
         ],
+        "completion": [{"role": "assistant", "content": assistant}],
         "note_idx": int(note_idx),
     }
     handle.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
@@ -31,37 +57,31 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--root", type=Path, default=Path("."))
     ap.add_argument("--output-dir", type=Path, default=None)
+    ap.add_argument("--sid-file", type=Path, default=None)
     args = ap.parse_args()
     root = args.root
     output_dir = args.output_dir or root / "sid_alignment"
     output_dir.mkdir(parents=True, exist_ok=True)
+    sid_path = args.sid_file or root / "note_sids_rq512_256_128_opq64x2_unbalanced_clean.parquet"
+    sid_rows = load_sids(sid_path)
+    tokenizer = load_tokenizer()
+    notes = load_note_records(root, tokenizer)
+    note_fields_path = write_note_fields(root, notes)
 
-    sid_path = root / "note_sids_v4.parquet"
-    sid_table = pq.read_table(sid_path, columns=["note_idx", "sid_a", "sid_b", "sid_c", "collision_slot"])
-    sid_rows = {int(i): (int(a), int(b), int(c), int(d)) for i, a, b, c, d in zip(
-        sid_table["note_idx"].to_numpy(), sid_table["sid_a"].to_numpy(),
-        sid_table["sid_b"].to_numpy(), sid_table["sid_c"].to_numpy(),
-        sid_table["collision_slot"].to_numpy())}
-
-    forward_path = output_dir / "note_to_sid.jsonl"
-    reverse_path = output_dir / "sid_to_note.jsonl"
+    merged_path = output_dir / "sid_alignment.jsonl"
     total = 0
-    with forward_path.open("w", encoding="utf-8") as forward, reverse_path.open("w", encoding="utf-8") as reverse:
-        for source in sorted((root / "Qilin" / "notes").glob("*.parquet")):
-            table = pq.read_table(source, columns=["note_idx", "note_title", "note_content"])
-            for note_idx, title, content in zip(
-                table["note_idx"].to_numpy(), table["note_title"].to_pylist(), table["note_content"].to_pylist()
-            ):
-                note_idx = int(note_idx)
-                a, b, c, d = sid_rows[note_idx]
-                sid = f"<a_{a}><b_{b}><c_{c}><d_{d}>"
-                title, content = text(title), text(content)
-                write_example(forward, FORWARD_USER.format(title=title, content=content), sid, note_idx)
-                write_example(reverse, REVERSE_USER.format(sid=sid), f"标题：{title}\n正文：{content}", note_idx)
-                total += 1
+    with merged_path.open("w", encoding="utf-8") as merged:
+        for note_idx, record in notes.items():
+            sid = sid_rows.get(note_idx)
+            if not sid:
+                continue
+            note_text = record["title_content_truncated"]
+            write_example(merged, FORWARD_USER.format(note_text=note_text), sid, note_idx, "note_to_sid")
+            write_example(merged, REVERSE_USER.format(sid=sid), note_text, note_idx, "sid_to_note")
+            total += 1
     print(f"notes={total}")
-    print(f"forward={forward_path}")
-    print(f"reverse={reverse_path}")
+    print(f"note_fields={note_fields_path}")
+    print(f"merged={merged_path}")
 
 
 if __name__ == "__main__":

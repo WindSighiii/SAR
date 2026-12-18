@@ -8,7 +8,7 @@ import pyarrow.parquet as pq
 
 SYSTEM = "你是小红书的智能助手，熟悉小红书平台的内容和用户需求，能够帮助用户完成各种任务。"
 USER_TEMPLATE = (
-    "以下是用户最近点击的笔记语义 SID，按时间顺序排列：\n\n"
+    "以下是用户交互过的笔记语义 SID，按时间顺序从早到晚排列：\n\n"
     "{history}\n\n"
     "当前搜索词：{query}\n\n"
     "请根据用户最近的点击记录和当前搜索词，预测用户最可能点击的笔记语义 SID。"
@@ -16,7 +16,14 @@ USER_TEMPLATE = (
 
 
 def load_sids(root):
-    table = pq.read_table(root / "note_sids_v4.parquet", columns=[
+    path = root / "note_sids_rq512_256_128_opq64x2_unbalanced_clean.parquet"
+    names = set(pq.read_schema(path).names)
+    if "sid" in names:
+        table = pq.read_table(path, columns=["note_idx", "sid"])
+        return {int(idx): str(sid) for idx, sid in zip(
+            table["note_idx"].to_numpy(), table["sid"].to_pylist()
+        ) if sid}
+    table = pq.read_table(path, columns=[
         "note_idx", "sid_a", "sid_b", "sid_c", "collision_slot"
     ])
     return {
@@ -44,24 +51,22 @@ def clicked_sids(details, sids):
 
 
 def history_text(history, sids):
-    values = [sids[int(idx)] for idx in (history or [])[-20:] if int(idx) in sids]
+    values = [sids[int(idx)] for idx in reversed((history or [])[:20]) if int(idx) in sids]
     return ",".join(values) if values else "无"
 
 
-def message_pair(user, assistant=None):
-    messages = [
-        {"role": "system", "content": SYSTEM},
-        {"role": "user", "content": user},
-    ]
-    if assistant is not None:
-        messages.append({"role": "assistant", "content": assistant})
-    return messages
+def prompt_completion(user, assistant=None):
+    return {
+        "prompt": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}],
+        "completion": [] if assistant is None else [{"role": "assistant", "content": assistant}],
+    }
 
 
-def process(root, split, sids, handle, training):
+def process(root, split, sids, supervised_handle=None, inference_handle=None):
     path = root / "Qilin" / split / "train-00000-of-00001.parquet"
     table = pq.read_table(path, columns=["query", "recent_clicked_note_idxs", "search_idx", "search_result_details_with_idx"])
-    rows = 0
+    supervised_rows = 0
+    inference_rows = 0
     queries = 0
     for query, history, search_idx, details in zip(
         table["query"].to_pylist(), table["recent_clicked_note_idxs"].to_pylist(),
@@ -72,24 +77,24 @@ def process(root, split, sids, handle, training):
             continue
         queries += 1
         user = USER_TEMPLATE.format(history=history_text(history, sids), query="" if query is None else str(query))
-        if training:
+        if supervised_handle is not None:
             for label in labels:
                 record = {
-                    "messages": message_pair(user, label),
+                    **prompt_completion(user, label),
                     "search_idx": int(search_idx),
                     "label": label,
                 }
-                handle.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
-                rows += 1
-        else:
+                supervised_handle.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
+                supervised_rows += 1
+        if inference_handle is not None:
             record = {
-                "messages": message_pair(user),
+                **prompt_completion(user),
                 "labels": labels,
                 "search_idx": int(search_idx),
             }
-            handle.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
-            rows += 1
-    return queries, rows
+            inference_handle.write(json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n")
+            inference_rows += 1
+    return queries, supervised_rows, inference_rows
 
 
 def main():
@@ -101,12 +106,17 @@ def main():
     output = args.output_dir or root / "search_sid_ranking"
     output.mkdir(parents=True, exist_ok=True)
     sids = load_sids(root)
-    with (output / "train.jsonl").open("w", encoding="utf-8") as train:
-        train_queries, train_rows = process(root, "search_train", sids, train, True)
-    with (output / "inference.jsonl").open("w", encoding="utf-8") as inference:
-        test_queries, test_rows = process(root, "search_test", sids, inference, False)
+    with (
+        (output / "train.jsonl").open("w", encoding="utf-8") as train,
+        (output / "test.jsonl").open("w", encoding="utf-8") as test,
+        (output / "inference.jsonl").open("w", encoding="utf-8") as inference,
+    ):
+        train_queries, train_rows, _ = process(root, "search_train", sids, supervised_handle=train)
+        test_queries, test_rows, inference_rows = process(
+            root, "search_test", sids, supervised_handle=test, inference_handle=inference
+        )
     print(f"train_queries={train_queries} train_rows={train_rows}")
-    print(f"test_queries={test_queries} inference_rows={test_rows}")
+    print(f"test_queries={test_queries} test_rows={test_rows} inference_rows={inference_rows}")
     print(output)
 
 
