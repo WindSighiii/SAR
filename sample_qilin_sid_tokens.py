@@ -6,8 +6,8 @@ from pathlib import Path
 
 from transformers import AutoTokenizer
 
-root = Path("/data2/WindSigh/qilin")
-model = Path("/data/WindSigh/qilin/Qwen2.5-0.5B-Instruct-SID-RQ512-256-128-OPQ64x2")
+root = Path("/data/WindSigh/qilin/SAR/data")
+model = Path("/data/WindSigh/qilin/models/Qwen3-0.6B-SID-RQ512-256-128-OPQ64x2")
 tok = AutoTokenizer.from_pretrained(model, local_files_only=True)
 vocab_size = json.loads((model / "config.json").read_text())["vocab_size"]
 sid_re = re.compile(r"<a_\d+><b_\d+><c_\d+><d_\d+><e_\d+>")
@@ -65,7 +65,7 @@ for group in groups:
                     inference = path.name == "inference.jsonl"
                     task = row.get("task",path.stem)
                     tasks[task] += 1
-                    encoded = tok.apply_chat_template(msgs, tokenize=True, add_generation_prompt=inference, return_dict=True)
+                    encoded = tok.apply_chat_template(msgs, tokenize=True, enable_thinking=False, add_generation_prompt=inference, return_dict=True)
                     ids = encoded["input_ids"]
                     text = "\n".join(m["content"] for m in msgs)
                     count = check(text, ids, stats, "chat_sid")

@@ -7,9 +7,9 @@ import pyarrow.parquet as pq
 from transformers import AutoTokenizer
 
 
-ROOT = Path('/data2/WindSigh/qilin')
+ROOT = Path('/data/WindSigh/qilin/SAR/data')
 DATA = ROOT / 'Qilin' / 'notes'
-MODEL = Path('/data/WindSigh/qilin/Qwen2.5-0.5B-Instruct')
+MODEL = Path('/data/WindSigh/qilin/models/Qwen3-0.6B-SID-RQ512-256-128-OPQ64x2')
 OUT = ROOT / 'note_length_distribution.json'
 BATCH_SIZE = 4096
 

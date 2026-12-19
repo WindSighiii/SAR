@@ -1,0 +1,16 @@
+# Default Qilin Stage 1 configuration. Paths and parameters can be overridden by CLI flags.
+model: /data/WindSigh/qilin/models/Qwen3-0.6B-SID-RQ512-256-128-OPQ64x2
+data: /data/WindSigh/qilin/SAR/data/sid_alignment/sid_alignment.jsonl
+output_dir: /data/WindSigh/qilin/SAR/models/sft_search_qwen3/stage1_sid_alignment
+max_length: 1024
+packing: true
+epochs: 1.0
+max_steps: -1
+learning_rate: 5.0e-5
+batch_size: 64
+gradient_accumulation_steps: 1
+eval_batch_size: 4
+save_steps: 1000
+save_total_limit: 2
+logging_steps: 10
+resume_from_checkpoint: null

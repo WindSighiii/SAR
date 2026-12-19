@@ -1,0 +1,18 @@
+# Default Qilin Stage 3 configuration. Paths and parameters can be overridden by CLI flags.
+model: /data/WindSigh/qilin/SAR/models/sft_search_qwen3/stage2_search_alignment/final
+data: /data/WindSigh/qilin/SAR/data/chronological/search_sid_ranking/all_positive/train.jsonl
+eval_data: /data/WindSigh/qilin/SAR/data/chronological/search_sid_ranking/all_positive/inference.jsonl
+output_dir: /data/WindSigh/qilin/SAR/models/sft_search_qwen3/stage3_search_ranking
+prefix_cache: null
+max_length: 300
+packing: false
+epochs: 10.0
+max_steps: -1
+learning_rate: 5.0e-5
+batch_size: 128
+gradient_accumulation_steps: 2
+eval_batch_size: 4
+save_steps: 1000
+save_total_limit: 2
+logging_steps: 10
+resume_from_checkpoint: null

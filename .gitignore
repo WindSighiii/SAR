@@ -1,0 +1,18 @@
+# Local and generated outputs
+models/
+eval_results/
+swanlog/
+logs/
+__pycache__/
+*.py[cod]
+._*
+.DS_Store
+*.out
+*.log
+
+# Generated data: keep only the processed Note shards and SID mapping below
+data/**
+!data/note_text_fields/
+!data/note_text_fields/README.md
+!data/note_text_fields/part-*.parquet
+!data/note_sids_rq512_256_128_opq64x2_unbalanced_clean.parquet

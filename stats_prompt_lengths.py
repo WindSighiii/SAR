@@ -5,17 +5,17 @@ from pathlib import Path
 from transformers import AutoTokenizer
 
 
-MODEL = "/data/WindSigh/qilin/Qwen2.5-0.5B-Instruct-SID-RQ512-256-128-OPQ64x2"
+MODEL = "/data/WindSigh/qilin/models/Qwen3-0.6B-SID-RQ512-256-128-OPQ64x2"
 FILES = {
-    "stage1_sid_alignment": "/data2/WindSigh/qilin/sid_alignment/sid_alignment.jsonl",
-    "stage2_search_all_positive": "/data2/WindSigh/qilin/search_alignment/all_positive/search_alignment.jsonl",
-    "stage3_train_all_positive": "/data2/WindSigh/qilin/search_sid_ranking/all_positive/train.jsonl",
-    "stage3_test_all_positive": "/data2/WindSigh/qilin/search_sid_ranking/all_positive/test.jsonl",
+    "stage1_sid_alignment": "/data/WindSigh/qilin/SAR/data/sid_alignment/sid_alignment.jsonl",
+    "stage2_search_all_positive": "/data/WindSigh/qilin/SAR/data/chronological/search_alignment/all_positive/search_alignment.jsonl",
+    "stage3_train_all_positive": "/data/WindSigh/qilin/SAR/data/chronological/search_sid_ranking/all_positive/train.jsonl",
+    "stage3_test_all_positive": "/data/WindSigh/qilin/SAR/data/chronological/search_sid_ranking/all_positive/test.jsonl",
 }
 
 
 def length(tokenizer, messages):
-    return len(tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=False, return_dict=False))
+    return len(tokenizer.apply_chat_template(messages, tokenize=True, enable_thinking=False, add_generation_prompt=False, return_dict=False))
 
 
 def main():
