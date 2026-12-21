@@ -16,3 +16,4 @@ data/**
 !data/note_text_fields/README.md
 !data/note_text_fields/part-*.parquet
 !data/note_sids_rq512_256_128_opq64x2_unbalanced_clean.parquet
+!data/note_sids_rq512_256_128_opq64x2_unbalanced_clean_v2.parquet
