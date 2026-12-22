@@ -56,12 +56,11 @@ def load_sids(path):
 def load_note_data(root):
     notes = {}
     for path in sorted((RAW_ROOT / "notes").glob("*.parquet")):
-        table = pq.read_table(path, columns=["note_idx", "note_title", "note_content"])
-        for idx, title, content in zip(
+        table = pq.read_table(path, columns=["note_idx", "note_title"])
+        for idx, title in zip(
             table["note_idx"].to_numpy(), table["note_title"].to_pylist(),
-            table["note_content"].to_pylist()
         ):
-            notes[int(idx)] = (clean(title), clean(content))
+            notes[int(idx)] = clean(title)
     return notes
 
 
@@ -120,7 +119,7 @@ def main():
                 if not valid_history:
                     continue
                 history_sid = ",".join(sids[idx] for idx in valid_history)
-                history_title = ",".join(notes[idx][0] for idx in valid_history)
+                history_title = ",".join(notes[idx] for idx in valid_history)
                 targets = []
                 seen = set()
                 for item in details or []:
@@ -137,10 +136,10 @@ def main():
                 if training:
                     train_requests += 1
                     for target_idx in targets:
-                        if notes[target_idx][0].strip():
+                        if notes[target_idx].strip():
                             stage2.write(json.dumps({
                                 "task": "history_sid_to_title",
-                                **prompt_completion(SID_USER.format(history=history_sid), notes[target_idx][0]),
+                                **prompt_completion(SID_USER.format(history=history_sid), notes[target_idx]),
                                 "request_idx": int(request_idx),
                                 "target_note_idx": target_idx,
                             }, ensure_ascii=False, separators=(",", ":")) + "\n")

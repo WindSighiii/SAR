@@ -6,11 +6,12 @@ import numpy as np
 import pyarrow.parquet as pq
 from transformers import AutoTokenizer
 
+from data_process.paths import DATA_ROOT, RAW_ROOT
 
-ROOT = Path('/data/WindSigh/qilin/SAR/data')
-DATA = ROOT / 'Qilin' / 'notes'
+
+DATA = RAW_ROOT / 'notes'
 MODEL = Path('/data/WindSigh/qilin/models/Qwen3-0.6B-SID-RQ512-256-128-OPQ64x2')
-OUT = ROOT / 'note_length_distribution.json'
+OUT = DATA_ROOT / 'note_length_distribution.json'
 BATCH_SIZE = 4096
 
 
@@ -19,11 +20,9 @@ def main():
     lengths = []
     for path in sorted(DATA.glob('*.parquet')):
         pf = pq.ParquetFile(path)
-        for batch in pf.iter_batches(columns=['note_title', 'note_content'], batch_size=BATCH_SIZE):
+        for batch in pf.iter_batches(columns=['note_title'], batch_size=BATCH_SIZE):
             titles = batch.column('note_title').to_pylist()
-            contents = batch.column('note_content').to_pylist()
-            texts = ['\n'.join(str(x) for x in (title, content) if x is not None)
-                     for title, content in zip(titles, contents)]
+            texts = [str(title) if title is not None else '' for title in titles]
             encoded = tokenizer(texts, add_special_tokens=False, truncation=False)
             lengths.extend(len(ids) for ids in encoded['input_ids'])
 

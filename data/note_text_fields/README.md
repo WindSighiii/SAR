@@ -4,7 +4,7 @@ These Parquet shards contain the processed note fields used by the Qilin dataset
 
 - `note_idx`
 - `note_title`
-- `title_content_truncated`
+- `title_truncated` (Qwen3 token truncated title)
 
 The original full note body is intentionally omitted. Each shard is compressed with Zstandard and is below GitHub's 100 MB per-file limit.
 

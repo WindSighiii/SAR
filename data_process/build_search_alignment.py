@@ -35,13 +35,12 @@ def emit(handle, task, user, assistant, note_idx, search_idx):
 def load_notes(root):
     notes = {}
     for path in sorted((RAW_ROOT / "notes").glob("*.parquet")):
-        table = pq.read_table(path, columns=["note_idx", "note_title", "note_content"])
-        for idx, title, content in zip(
+        table = pq.read_table(path, columns=["note_idx", "note_title"])
+        for idx, title in zip(
             table["note_idx"].to_numpy(),
             table["note_title"].to_pylist(),
-            table["note_content"].to_pylist(),
         ):
-            notes[int(idx)] = (clean(title), clean(content))
+            notes[int(idx)] = clean(title)
     return notes
 
 
@@ -105,13 +104,12 @@ def main():
                 continue
             queries += 1
             for note_idx in clicked:
-                title, content = notes[note_idx]
+                title = notes[note_idx]
                 sid = sids[note_idx]
-                note_text = f"标题：{title}\n正文：{content}"
                 emit(merged, "query_to_sid", f"请根据以下搜索词生成最相关笔记的语义 SID。\n\n搜索词：{query}", sid, note_idx, search_idx)
-                emit(merged, "query_to_note", f"请根据以下搜索词生成最相关笔记的标题和正文。\n\n搜索词：{query}", note_text, note_idx, search_idx)
+                emit(merged, "query_to_note", f"请根据以下搜索词生成最相关笔记的标题。\n\n搜索词：{query}", title, note_idx, search_idx)
                 emit(merged, "sid_to_query", f"请根据以下笔记的语义 SID 生成可能的搜索词。\n\n语义 SID：{sid}", query, note_idx, search_idx)
-                emit(merged, "note_to_query", f"请根据以下笔记的标题和正文生成可能的搜索词。\n\n{note_text}", query, note_idx, search_idx)
+                emit(merged, "note_to_query", f"请根据以下笔记的标题生成可能的搜索词。\n\n{title}", query, note_idx, search_idx)
                 pairs += 1
     print(f"queries_with_clicks={queries}")
     print(f"query_note_pairs={pairs}")

@@ -184,11 +184,11 @@ def search(root, notes, sids, stack, output_root):
             stats[behavior]["alignment_queries"] += 1
             for idx in targets:
                 sid = sids[idx]
-                note_text = notes[idx]["title_content_truncated"]
+                title = notes[idx]["title_truncated"]
                 write_json(align[behavior]["merged"], {"task": "query_to_sid", **prompt_completion(f"请根据以下搜索词生成最相关笔记的语义 SID。\n\n搜索词：{query}", sid), "note_idx": idx, "search_idx": int(search_idx)})
-                write_json(align[behavior]["merged"], {"task": "query_to_note", **prompt_completion(f"请根据以下搜索词生成最相关笔记的标题和正文。\n\n搜索词：{query}", note_text), "note_idx": idx, "search_idx": int(search_idx)})
+                write_json(align[behavior]["merged"], {"task": "query_to_note", **prompt_completion(f"请根据以下搜索词生成最相关笔记的标题。\n\n搜索词：{query}", title), "note_idx": idx, "search_idx": int(search_idx)})
                 write_json(align[behavior]["merged"], {"task": "sid_to_query", **prompt_completion(f"请根据以下笔记的语义 SID 生成可能的搜索词。\n\n语义 SID：{sid}", query), "note_idx": idx, "search_idx": int(search_idx)})
-                write_json(align[behavior]["merged"], {"task": "note_to_query", **prompt_completion(f"请根据以下笔记的标题和正文生成可能的搜索词。\n\n{note_text}", query), "note_idx": idx, "search_idx": int(search_idx)})
+                write_json(align[behavior]["merged"], {"task": "note_to_query", **prompt_completion(f"请根据以下笔记的标题生成可能的搜索词。\n\n{title}", query), "note_idx": idx, "search_idx": int(search_idx)})
                 stats[behavior]["alignment_pairs"] += 1
 
     for split, name in (("search_train", "train"), ("search_test", "test")):
@@ -224,12 +224,12 @@ def search(root, notes, sids, stack, output_root):
 
 def read_note_fields(path):
     notes = {}
-    columns = ["note_idx", "note_title", "title_content_truncated"]
+    columns = ["note_idx", "note_title", "title_truncated"]
     for batch in pq.ParquetFile(path).iter_batches(batch_size=8192, columns=columns):
         for row in batch.to_pylist():
             notes[row["note_idx"]] = {
                 "title": clean(row["note_title"]),
-                "title_content_truncated": row["title_content_truncated"],
+                "title_truncated": row["title_truncated"],
             }
     return notes
 

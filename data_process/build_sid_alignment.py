@@ -10,8 +10,8 @@ from data_process.paths import DATA_ROOT
 
 
 SYSTEM = "你是小红书的智能助手，熟悉小红书平台的内容和用户需求，能够帮助用户完成各种任务。"
-FORWARD_USER = "请根据以下笔记的标题和正文生成对应的语义 SID。\n\n{note_text}"
-REVERSE_USER = "请根据以下语义 SID 生成对应笔记的标题和正文。\n\n语义 SID：{sid}"
+FORWARD_USER = "请根据以下笔记的标题生成对应的语义 SID。\n\n{title}"
+REVERSE_USER = "请根据以下语义 SID 生成对应笔记的标题。\n\n语义 SID：{sid}"
 
 
 def text(value):
@@ -76,9 +76,9 @@ def main():
             sid = sid_rows.get(note_idx)
             if not sid:
                 continue
-            note_text = record["title_content_truncated"]
-            write_example(merged, FORWARD_USER.format(note_text=note_text), sid, note_idx, "note_to_sid")
-            write_example(merged, REVERSE_USER.format(sid=sid), note_text, note_idx, "sid_to_note")
+            title = record["title_truncated"]
+            write_example(merged, FORWARD_USER.format(title=title), sid, note_idx, "note_to_sid")
+            write_example(merged, REVERSE_USER.format(sid=sid), title, note_idx, "sid_to_note")
             total += 1
     print(f"notes={total}")
     print(f"note_fields={note_fields_path}")
