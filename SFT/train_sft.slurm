@@ -17,6 +17,17 @@ export TOKENIZERS_PARALLELISM=false
 STAGE="${STAGE:-all}"
 CONFIG_DIR="${CONFIG_DIR:-SFT/configs}"
 
+if [[ "$STAGE" == "warmup" || "$STAGE" == "all" ]]; then
+  warmup_config="$CONFIG_DIR/warmup.yaml"
+  if [[ "$STAGE" == "warmup" ]]; then
+    warmup_config="${CONFIG:-$warmup_config}"
+  fi
+  /data/WindSigh/conda_envs/trl/bin/python -m torch.distributed.run \
+    --standalone --nproc-per-node="${SLURM_GPUS_ON_NODE:-1}" \
+    -m SFT.train_sft --stage warmup --config "$warmup_config"
+  if [[ "$STAGE" == "warmup" ]]; then exit 0; fi
+fi
+
 if [[ "$STAGE" == "all" ]]; then
   /data/WindSigh/conda_envs/trl/bin/python -m SFT.train_sft \
     --stage 1 --config "$CONFIG_DIR/stage1.yaml"

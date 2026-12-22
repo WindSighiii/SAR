@@ -13,10 +13,12 @@ from pathlib import Path
 import torch
 import yaml
 from datasets import load_dataset
-from transformers import AutoTokenizer, EarlyStoppingCallback
+from accelerate import PartialState
+from transformers import AutoModelForCausalLM, AutoTokenizer, DataCollatorForSeq2Seq, EarlyStoppingCallback
 from trl import SFTConfig, SFTTrainer
 
 from infer.infer_beam_topk import default_prefix_cache
+from SFT import warmup
 from SFT.sid_ranking_eval import BEST_METRIC, K, RankingSFTTrainer, load_ranking_data
 
 
@@ -30,20 +32,23 @@ CONFIG_KEYS = {
 
 
 def load_stage_config(stage, config_path, overrides):
-    path = config_path or CONFIG_DIR / f"stage{stage}.yaml"
+    filename = "warmup.yaml" if stage == "warmup" else f"stage{stage}.yaml"
+    path = config_path or CONFIG_DIR / filename
+    extra = {"lora_rank", "lora_alpha"} if stage == "warmup" else set()
     with path.open(encoding="utf-8") as handle:
         values = yaml.safe_load(handle)
     if not isinstance(values, Mapping):
         raise ValueError(f"SFT config must contain a YAML mapping: {path}")
-    unknown = set(values) - CONFIG_KEYS
+    unknown = set(values) - CONFIG_KEYS - extra
     if unknown:
         raise ValueError(f"Unknown keys in {path}: {sorted(unknown)}")
     values = dict(values)
     values.update({key: value for key, value in overrides.items() if value is not None})
-    missing = CONFIG_KEYS - values.keys()
+    missing = (CONFIG_KEYS | extra) - values.keys()
     required = {"model", "data", "output_dir", "max_length", "packing", "epochs", "max_steps",
                 "learning_rate", "batch_size", "gradient_accumulation_steps", "eval_batch_size",
                 "save_steps", "save_total_limit", "logging_steps", "resume_from_checkpoint"}
+    required |= extra
     if missing & required:
         raise ValueError(f"Missing required keys in {path}: {sorted(missing & required)}")
     for key in ("data", "eval_data", "prefix_cache", "output_dir"):
@@ -52,7 +57,7 @@ def load_stage_config(stage, config_path, overrides):
     return path, values
 
 
-def encode_targets(batch, tokenizer, limit):
+def encode_targets(batch, tokenizer, limit, sid_groups=None):
     # Match the Qwen3 hybrid-thinking convention used by ms-swift and
     # LLaMA-Factory: non-thinking data contains only the answer, while a
     # thinking answer uses the exact ``<think>\n...\n</think>\n\n`` form.
@@ -98,6 +103,8 @@ def encode_targets(batch, tokenizer, limit):
         tokenizer(answers, add_special_tokens=False)['input_ids'],
         strict=True,
     ):
+        if sid_groups is not None:
+            warmup.validate_target(target, sid_groups)
         target = target + [tokenizer.eos_token_id]
         if len(prefix) + len(target) > limit:
             raise ValueError(f'Example exceeds {limit} tokens; refusing to truncate the target')
@@ -108,7 +115,7 @@ def encode_targets(batch, tokenizer, limit):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--stage", type=int, choices=[1, 2, 3], required=True)
+    ap.add_argument("--stage", choices=["warmup", "1", "2", "3"], required=True)
     ap.add_argument("--config", type=Path, default=None, help="YAML config; defaults to SFT/configs/stageN.yaml")
     ap.add_argument("--model", default=None)
     ap.add_argument("--data", type=Path, default=None)
@@ -130,10 +137,16 @@ def main():
     ap.add_argument("--resume-from-checkpoint", default=None)
     args = ap.parse_args()
 
+    is_warmup = args.stage == 'warmup'
+    if not is_warmup:
+        args.stage = int(args.stage)
     overrides = {key: getattr(args, key) for key in CONFIG_KEYS}
     config_path, values = load_stage_config(args.stage, args.config, overrides)
     for key, value in values.items():
         setattr(args, key, value)
+    if is_warmup and (args.packing or args.resume_from_checkpoint):
+        ap.error('Warmup requires packing=false and exports only a merged final model; no resume')
+    state = PartialState()
     data_path = args.data
     output_dir = args.output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -150,7 +163,7 @@ def main():
         "true",
         "yes",
     }
-    if swanlab_enabled:
+    if swanlab_enabled and state.is_main_process:
         import swanlab
 
         swanlab.init(
@@ -170,15 +183,24 @@ def main():
             },
         )
 
-    dataset = load_dataset("json", data_files=str(data_path), split="train")
     tokenizer = AutoTokenizer.from_pretrained(args.model, local_files_only=True)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
+    with state.main_process_first():
+        dataset = load_dataset("json", data_files=str(data_path), split="train")
+        encode_kwargs = {'tokenizer': tokenizer, 'limit': args.max_length}
+        if is_warmup:
+            dataset = warmup.select_titles(dataset)
+            encode_kwargs['sid_groups'] = warmup.sid_groups(tokenizer)
+        dataset = dataset.map(encode_targets, batched=True, batch_size=256,
+                              fn_kwargs=encode_kwargs, remove_columns=dataset.column_names,
+                              num_proc=10, desc='SFT: answer + EOS labels')
 
-    dataset = dataset.map(encode_targets, batched=True, batch_size=256,
-                          fn_kwargs={'tokenizer': tokenizer, 'limit': args.max_length},
-                          remove_columns=dataset.column_names, num_proc=10,
-                          desc='SFT: answer + EOS labels')
+    model = args.model
+    model_kwargs = {'dtype': torch.bfloat16, 'attn_implementation': 'flash_attention_2'}
+    if is_warmup:
+        base = AutoModelForCausalLM.from_pretrained(args.model, local_files_only=True, **model_kwargs)
+        model = warmup.adapt_model(base, args.lora_rank, args.lora_alpha)
 
     trainer_cls = SFTTrainer
     ranking_kwargs = {}
@@ -202,12 +224,9 @@ def main():
         gradient_checkpointing_kwargs={"use_reentrant": False},
         auto_find_batch_size=False,
         bf16=True,
-        model_init_kwargs={
-            "dtype": torch.bfloat16,
-            "attn_implementation": "flash_attention_2",
-        },
+        model_init_kwargs=None if is_warmup else model_kwargs,
         logging_steps=args.logging_steps,
-        save_strategy="epoch",
+        save_strategy="no" if is_warmup else "epoch",
         save_steps=args.save_steps,
         save_total_limit=args.save_total_limit,
         eval_strategy="epoch" if args.stage == 3 else "no",
@@ -231,22 +250,33 @@ def main():
     )
 
     trainer = trainer_cls(
-        model=args.model,
+        model=model,
         args=config,
         train_dataset=dataset,
         processing_class=tokenizer,
+        data_collator=DataCollatorForSeq2Seq(tokenizer, label_pad_token_id=-100) if is_warmup else None,
         **ranking_kwargs,
     )
+    if is_warmup and not warmup.tied_weight(trainer.model).requires_grad:
+        raise RuntimeError('Trainer froze the shared embedding')
     sample = trainer.train_dataset[:48]['labels']
     if not all(-100 in row and any(x != -100 for x in row) for row in sample):
         raise RuntimeError('Bad SFT loss mask')
     print('SFT answer + EOS mask verified on prepared rows', len(sample), flush=True)
     try:
         trainer.train(resume_from_checkpoint=args.resume_from_checkpoint)
-        trainer.save_model(str(output_dir / "final"))
-        tokenizer.save_pretrained(output_dir / "final")
+        if is_warmup:
+            state.wait_for_everyone()
+            if state.is_main_process:
+                warmup.export_merged(trainer.accelerator.unwrap_model(trainer.model), tokenizer,
+                                     output_dir / "final")
+            state.wait_for_everyone()
+        else:
+            trainer.save_model(str(output_dir / "final"))
+            if state.is_main_process:
+                tokenizer.save_pretrained(output_dir / "final")
     finally:
-        if swanlab_enabled:
+        if swanlab_enabled and state.is_main_process:
             swanlab.finish()
     print(
         f"stage={args.stage} epochs={epochs} lr={learning_rate} "

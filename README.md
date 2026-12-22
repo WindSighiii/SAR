@@ -9,9 +9,11 @@ SAR/
 │   ├── build_sid_prefix_cache.py
 │   └── evaluate_models.py
 ├── SFT/                   # 三阶段 SFT、Stage 3 排序评估
+│   ├── warmup.py
 │   ├── train_sft.py
 │   ├── train_sft.slurm
 │   ├── configs/
+│   │   ├── warmup.yaml
 │   │   ├── stage1.yaml
 │   │   ├── stage2.yaml
 │   │   └── stage3.yaml
@@ -32,6 +34,7 @@ SAR/
 所有入口都从 `SAR/` 根目录以模块方式运行，这样目录移动后导入路径不依赖当前脚本所在位置：
 
 ```bash
+python -m SFT.train_sft --stage warmup
 python -m SFT.train_sft --stage 1 --config SFT/configs/stage1.yaml
 python -m SFT.train_sft --stage 2 --config SFT/configs/stage2.yaml
 python -m SFT.train_sft --stage 3 --config SFT/configs/stage3.yaml
@@ -60,7 +63,19 @@ python -m data_process.build_behavioral_datasets
 
 ## SFT 配置
 
-三阶段训练参数统一使用 YAML 管理，默认配置分别位于：
+默认顺序为 Warmup → Stage 1 → Stage 2 → Stage 3。Warmup 需要 PEFT，仅读取 Stage 1 数据的 `task=note_to_sid`，空 think 块和提示词不计损失，只监督五个 SID token 和 EOS。骨干的 q/k/v/o、gate/up/down 投影训练 LoRA（r=16，α=32），共享的输入 embedding 和 lm_head 整张权重全量更新，其余参数冻结。学习率 1e-4，1 epoch，每卡 64，不 packing。
+
+```bash
+# 单机八卡，global batch = 512；也可用下方 Slurm 命令替代
+torchrun --standalone --nproc-per-node=8 -m SFT.train_sft --stage warmup
+STAGE=warmup sbatch --gres=gpu:8 SFT/train_sft.slurm
+```
+
+Warmup 只导出合并 LoRA 后的完整模型 `warmup/final`，不保存中途断点。完成后再启动 Stage 1（全参，2 epochs，5e-5）。自定义 Warmup 输出目录时需同步修改 Stage 1 的 `model`；跳过 Warmup 时用 `--model` 指向原始扩词模型。Slurm 默认 `STAGE=all` 串行执行四阶段，默认单卡。
+
+训练参数统一使用 YAML 管理，默认配置分别位于：
+
+- `SFT/configs/warmup.yaml`
 
 - `SFT/configs/stage1.yaml`
 - `SFT/configs/stage2.yaml`
