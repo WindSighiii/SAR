@@ -3,7 +3,7 @@ model: /data/WindSigh/qilin/SAR/models/sft_search_qwen3/stage1_sid_alignment/fin
 data: /data/WindSigh/qilin/SAR/data/chronological/search_alignment/all_positive/search_alignment.jsonl
 output_dir: /data/WindSigh/qilin/SAR/models/sft_search_qwen3/stage2_search_alignment
 max_length: 1024
-packing: true
+packing: false
 epochs: 3.0
 max_steps: -1
 learning_rate: 5.0e-5

@@ -8,15 +8,18 @@ SAR/
 │   ├── infer_beam_topk.py
 │   ├── build_sid_prefix_cache.py
 │   └── evaluate_models.py
-├── SFT/                   # 三阶段 SFT、Stage 3 排序评估、OPD 蒸馏
+├── SFT/                   # 三阶段 SFT、Stage 3 排序评估
 │   ├── train_sft.py
 │   ├── train_sft.slurm
 │   ├── configs/
 │   │   ├── stage1.yaml
 │   │   ├── stage2.yaml
 │   │   └── stage3.yaml
-│   ├── sid_ranking_eval.py
-│   └── opd/
+│   └── sid_ranking_eval.py
+├── OPD/                   # 单 Teacher 蒸馏
+│   ├── train.py
+│   ├── train.slurm
+│   └── sid_distillation_trainer.py
 ├── data_process/          # 原始数据读取和处理脚本
 ├── data/                  # 处理后的 parquet、JSONL、SID cache 和统计结果
 ├── models/                # SFT 和评估模型 checkpoint
@@ -34,7 +37,7 @@ python -m SFT.train_sft --stage 2 --config SFT/configs/stage2.yaml
 python -m SFT.train_sft --stage 3 --config SFT/configs/stage3.yaml
 python -m infer.infer_beam_topk --model /path/to/model --input /path/to/test.jsonl --output /path/to/predictions.jsonl
 python -m infer.build_sid_prefix_cache --sid-parquet /path/to/sids.parquet --tokenizer /path/to/model --output /path/to/sid_prefix_cache.npz
-python -m SFT.opd.train --student /path/to/student --teacher /path/to/teacher --data /path/to/opd.jsonl --output-dir /path/to/output
+python -m OPD.train --student /path/to/student --teacher /path/to/teacher --data /path/to/opd.jsonl --output-dir /path/to/output
 ```
 
 数据处理脚本也从 `SAR/` 根目录以模块方式运行，默认把结果写入并行的 `data/`：
@@ -53,7 +56,7 @@ python -m data_process.build_behavioral_datasets
 
 - `SFT/train_sft.slurm`
 - `infer/infer_beam_topk.slurm`
-- `SFT/opd/train.slurm`
+- `OPD/train.slurm`
 
 ## SFT 配置
 

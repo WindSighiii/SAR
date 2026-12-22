@@ -90,7 +90,7 @@ class TestOPD(unittest.TestCase):
                 model.save_pretrained(Path(tmp) / name)
                 tokenizer.save_pretrained(Path(tmp) / name)
             cli = [
-                "SFT.opd.train", "--student", f"{tmp}/student", "--teacher", f"{tmp}/teacher",
+                "OPD.train", "--student", f"{tmp}/student", "--teacher", f"{tmp}/teacher",
                 "--data", str(path), "--output-dir", str(output), "--prefix-cache", os.environ["SID_CACHE"],
                 "--cpu", "--max-steps", "1", "--batch-size", "2",
             ]

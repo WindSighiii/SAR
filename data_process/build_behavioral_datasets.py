@@ -121,7 +121,7 @@ def recommendation(root, notes, sids, stack, output_root):
             if not valid_history:
                 continue
             history_sid = ",".join(sids[i] for i in valid_history)
-            history_title = ",".join(notes[i]["title"] for i in valid_history)
+            history_title = ",".join(notes[i]["title_truncated"] for i in valid_history if notes[i]["title_truncated"].strip())
             for behavior in BEHAVIORS:
                 targets, seen = [], set()
                 for item in details or []:
@@ -144,12 +144,13 @@ def recommendation(root, notes, sids, stack, output_root):
                     sid_user = f"{history_prompt(history_sid)}\n\n{instruction}标题。"
                     title_user = f"{history_prompt(history_title, '标题')}\n\n{instruction}语义 SID。"
                     for target in targets:
-                        title = notes[target]["title"]
+                        title = notes[target]["title_truncated"]
                         if title.strip():
                             write_json(align[behavior]["merged"], {"task": "history_sid_to_title", **prompt_completion(sid_user, title), "request_idx": int(request_idx), "target_note_idx": target})
                         else:
                             stats[behavior]["skipped_empty_title"] += 1
-                        write_json(align[behavior]["merged"], {"task": "history_title_to_sid", **prompt_completion(title_user, sids[target]), "request_idx": int(request_idx), "target_note_idx": target})
+                        if history_title:
+                            write_json(align[behavior]["merged"], {"task": "history_title_to_sid", **prompt_completion(title_user, sids[target]), "request_idx": int(request_idx), "target_note_idx": target})
                         write_json(rank[behavior]["train"], {**prompt_completion(stage3_user, sids[target]), "request_idx": int(request_idx), "target_note_idx": target})
                         stats[behavior]["train_pairs"] += 1
                 else:
@@ -186,9 +187,11 @@ def search(root, notes, sids, stack, output_root):
                 sid = sids[idx]
                 title = notes[idx]["title_truncated"]
                 write_json(align[behavior]["merged"], {"task": "query_to_sid", **prompt_completion(f"请根据以下搜索词生成最相关笔记的语义 SID。\n\n搜索词：{query}", sid), "note_idx": idx, "search_idx": int(search_idx)})
-                write_json(align[behavior]["merged"], {"task": "query_to_note", **prompt_completion(f"请根据以下搜索词生成最相关笔记的标题。\n\n搜索词：{query}", title), "note_idx": idx, "search_idx": int(search_idx)})
+                if title.strip():
+                    write_json(align[behavior]["merged"], {"task": "query_to_note", **prompt_completion(f"请根据以下搜索词生成最相关笔记的标题。\n\n搜索词：{query}", title), "note_idx": idx, "search_idx": int(search_idx)})
                 write_json(align[behavior]["merged"], {"task": "sid_to_query", **prompt_completion(f"请根据以下笔记的语义 SID 生成可能的搜索词。\n\n语义 SID：{sid}", query), "note_idx": idx, "search_idx": int(search_idx)})
-                write_json(align[behavior]["merged"], {"task": "note_to_query", **prompt_completion(f"请根据以下笔记的标题生成可能的搜索词。\n\n{title}", query), "note_idx": idx, "search_idx": int(search_idx)})
+                if title.strip():
+                    write_json(align[behavior]["merged"], {"task": "note_to_query", **prompt_completion(f"请根据以下笔记的标题生成可能的搜索词。\n\n标题：{title}", query), "note_idx": idx, "search_idx": int(search_idx)})
                 stats[behavior]["alignment_pairs"] += 1
 
     for split, name in (("search_train", "train"), ("search_test", "test")):
@@ -242,7 +245,7 @@ def main():
     ap.add_argument("--note-fields", type=Path, help="Reuse an existing note_text_fields.parquet")
     args = ap.parse_args()
     root = args.root
-    sid_file = args.sid_file or root / "note_sids_rq512_256_128_opq64x2_unbalanced_clean.parquet"
+    sid_file = args.sid_file or root / "note_sids_rq512_256_128_opq64x2_unbalanced_clean_v2.parquet"
     output_root = args.output_root or root / "chronological"
     output_root.mkdir(parents=True, exist_ok=True)
     sids = load_sids(sid_file)

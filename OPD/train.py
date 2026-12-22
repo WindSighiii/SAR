@@ -8,7 +8,7 @@ from transformers import AutoTokenizer
 from trl import DistillationConfig
 
 from infer.infer_beam_topk import default_prefix_cache
-from SFT.opd.sid_distillation_trainer import SID_LENGTH, SIDDistillationTrainer
+from OPD.sid_distillation_trainer import SID_LENGTH, SIDDistillationTrainer
 
 
 def parse_args():

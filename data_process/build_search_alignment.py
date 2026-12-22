@@ -75,7 +75,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
 
     notes = load_notes(root)
-    sid_file = args.sid_file or root / "note_sids_rq512_256_128_opq64x2_unbalanced_clean.parquet"
+    sid_file = args.sid_file or root / "note_sids_rq512_256_128_opq64x2_unbalanced_clean_v2.parquet"
     sids = load_sids(sid_file)
     search_path = RAW_ROOT / "search_train" / "train-00000-of-00001.parquet"
     search = pq.read_table(search_path, columns=[
@@ -107,9 +107,11 @@ def main():
                 title = notes[note_idx]
                 sid = sids[note_idx]
                 emit(merged, "query_to_sid", f"请根据以下搜索词生成最相关笔记的语义 SID。\n\n搜索词：{query}", sid, note_idx, search_idx)
-                emit(merged, "query_to_note", f"请根据以下搜索词生成最相关笔记的标题。\n\n搜索词：{query}", title, note_idx, search_idx)
+                if title.strip():
+                    emit(merged, "query_to_note", f"请根据以下搜索词生成最相关笔记的标题。\n\n搜索词：{query}", title, note_idx, search_idx)
                 emit(merged, "sid_to_query", f"请根据以下笔记的语义 SID 生成可能的搜索词。\n\n语义 SID：{sid}", query, note_idx, search_idx)
-                emit(merged, "note_to_query", f"请根据以下笔记的标题生成可能的搜索词。\n\n{title}", query, note_idx, search_idx)
+                if title.strip():
+                    emit(merged, "note_to_query", f"请根据以下笔记的标题生成可能的搜索词。\n\n标题：{title}", query, note_idx, search_idx)
                 pairs += 1
     print(f"queries_with_clicks={queries}")
     print(f"query_note_pairs={pairs}")

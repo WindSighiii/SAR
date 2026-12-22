@@ -88,7 +88,7 @@ def main():
     output.mkdir(parents=True, exist_ok=True)
     ranking_output = args.ranking_output_dir or root / "recommendation_sid_ranking"
     ranking_output.mkdir(parents=True, exist_ok=True)
-    sid_file = args.sid_file or root / "note_sids_rq512_256_128_opq64x2_unbalanced_clean.parquet"
+    sid_file = args.sid_file or root / "note_sids_rq512_256_128_opq64x2_unbalanced_clean_v2.parquet"
     notes = load_note_data(root)
     sids = load_sids(sid_file)
 
@@ -119,7 +119,7 @@ def main():
                 if not valid_history:
                     continue
                 history_sid = ",".join(sids[idx] for idx in valid_history)
-                history_title = ",".join(notes[idx] for idx in valid_history)
+                history_title = ",".join(notes[idx] for idx in valid_history if notes[idx].strip())
                 targets = []
                 seen = set()
                 for item in details or []:
@@ -143,12 +143,13 @@ def main():
                                 "request_idx": int(request_idx),
                                 "target_note_idx": target_idx,
                             }, ensure_ascii=False, separators=(",", ":")) + "\n")
-                        stage2.write(json.dumps({
-                            "task": "history_title_to_sid",
-                            **prompt_completion(TITLE_USER.format(history=history_title), sids[target_idx]),
-                            "request_idx": int(request_idx),
-                            "target_note_idx": target_idx,
-                        }, ensure_ascii=False, separators=(",", ":")) + "\n")
+                        if history_title:
+                            stage2.write(json.dumps({
+                                "task": "history_title_to_sid",
+                                **prompt_completion(TITLE_USER.format(history=history_title), sids[target_idx]),
+                                "request_idx": int(request_idx),
+                                "target_note_idx": target_idx,
+                            }, ensure_ascii=False, separators=(",", ":")) + "\n")
                         stage3_train.write(json.dumps({
                             **prompt_completion(STAGE3_USER.format(history=history_sid), sids[target_idx]),
                             "request_idx": int(request_idx),

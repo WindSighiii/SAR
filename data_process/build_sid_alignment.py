@@ -10,7 +10,7 @@ from data_process.paths import DATA_ROOT
 
 
 SYSTEM = "你是小红书的智能助手，熟悉小红书平台的内容和用户需求，能够帮助用户完成各种任务。"
-FORWARD_USER = "请根据以下笔记的标题生成对应的语义 SID。\n\n{title}"
+FORWARD_USER = "请根据以下笔记的标题生成对应的语义 SID。\n\n标题：{title}"
 REVERSE_USER = "请根据以下语义 SID 生成对应笔记的标题。\n\n语义 SID：{sid}"
 
 
@@ -63,7 +63,7 @@ def main():
     root = args.root
     output_dir = args.output_dir or root / "sid_alignment"
     output_dir.mkdir(parents=True, exist_ok=True)
-    sid_path = args.sid_file or root / "note_sids_rq512_256_128_opq64x2_unbalanced_clean.parquet"
+    sid_path = args.sid_file or root / "note_sids_rq512_256_128_opq64x2_unbalanced_clean_v2.parquet"
     sid_rows = load_sids(sid_path)
     tokenizer = load_tokenizer()
     notes = load_note_records(root, tokenizer)
@@ -77,6 +77,8 @@ def main():
             if not sid:
                 continue
             title = record["title_truncated"]
+            if not title.strip():
+                continue
             write_example(merged, FORWARD_USER.format(title=title), sid, note_idx, "note_to_sid")
             write_example(merged, REVERSE_USER.format(sid=sid), title, note_idx, "sid_to_note")
             total += 1

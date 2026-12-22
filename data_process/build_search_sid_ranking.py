@@ -18,7 +18,7 @@ USER_TEMPLATE = (
 
 
 def load_sids(root):
-    path = root / "note_sids_rq512_256_128_opq64x2_unbalanced_clean.parquet"
+    path = root / "note_sids_rq512_256_128_opq64x2_unbalanced_clean_v2.parquet"
     names = set(pq.read_schema(path).names)
     if "sid" in names:
         table = pq.read_table(path, columns=["note_idx", "sid"])

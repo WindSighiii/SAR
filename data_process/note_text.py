@@ -1,5 +1,3 @@
-from pathlib import Path
-
 import pyarrow as pa
 import pyarrow.parquet as pq
 from transformers import AutoTokenizer
@@ -18,34 +16,22 @@ def load_tokenizer(model=DEFAULT_MODEL):
 def clean(value):
     if value is None:
         return ""
-    value = str(value)
+    value = str(value).strip()
     return "" if value.strip().lower() in {"none", "nan", "<na>"} else value
-
-
-def truncated_title(tokenizer, title, max_tokens=MAX_TITLE_TOKENS):
-    raw = clean(title)
-    ids = tokenizer(
-        raw,
-        add_special_tokens=False,
-        truncation=True,
-        max_length=max_tokens,
-    )["input_ids"]
-    return tokenizer.decode(ids, skip_special_tokens=True)
 
 
 def load_notes(root, tokenizer):
     notes = {}
     for path in sorted((RAW_ROOT / "notes").glob("*.parquet")):
-        table = pq.read_table(path, columns=["note_idx", "note_title"])
-        for idx, title in zip(
-            table["note_idx"].to_numpy(),
-            table["note_title"].to_pylist(),
-        ):
-            title = clean(title)
-            notes[int(idx)] = {
-                "title": title,
-                "title_truncated": truncated_title(tokenizer, title),
-            }
+        for batch in pq.ParquetFile(path).iter_batches(batch_size=4096, columns=["note_idx", "note_title"]):
+            titles = [clean(t) for t in batch["note_title"].to_pylist()]
+            encoded = tokenizer(titles, add_special_tokens=False, truncation=True,
+                                max_length=MAX_TITLE_TOKENS, return_attention_mask=False)
+            for idx, title, ids in zip(batch["note_idx"].to_pylist(), titles, encoded["input_ids"]):
+                short = tokenizer.decode(ids, skip_special_tokens=True) if len(ids) == MAX_TITLE_TOKENS else title
+                notes[idx] = {"title": title, "title_truncated": short}
+    if not notes:
+        raise ValueError(f"No notes in {RAW_ROOT / 'notes'}")
     return notes
 
 

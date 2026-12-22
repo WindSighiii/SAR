@@ -19,13 +19,13 @@
 先将下列环境变量设为实际路径，输出目录应为新目录或空目录。
 
 ```bash
-sbatch opd/train.slurm \
+sbatch OPD/train.slurm \
   --student "$STUDENT" --teacher "$TEACHER" \
   --data "$OPD_JSONL" --output-dir "$OUTPUT_DIR" \
-  --prefix-cache /data2/WindSigh/qilin/sid_prefix_cache.npz
+  --prefix-cache /data/WindSigh/qilin/SAR/data/sid_prefix_cache_qwen3.npz
 ```
 
-也可以在已分配 GPU 的环境使用 `python -m SFT.opd.train` 加上相同参数。默认单卡 batch 32，学习率 5e-6，1 epoch，BF16，FlashAttention 2，梯度累积 1，关闭梯度检查点和 vLLM。每轮保存一次，最多保留两个 checkpoint，另存最终模型到 `final/`。
+也可以在已分配 GPU 的环境使用 `python -m OPD.train` 加上相同参数。默认单卡 batch 32，学习率 5e-6，1 epoch，BF16，FlashAttention 2，梯度累积 1，关闭梯度检查点和 vLLM。每轮保存一次，最多保留两个 checkpoint，另存最终模型到 `final/`。
 
 - `--max-steps 2 --batch-size 2` 可用于短跑验证，会更新 Student 并写入指定目录。
 - `--no-trie` 替代 `--prefix-cache` 可对照 TRL 原生采样。此时允许提前 EOS 或产生非法 SID。
@@ -35,4 +35,4 @@ sbatch opd/train.slurm \
 
 ## CPU 测试
 
-在已分配 CPU 的计算节点设置 `SID_STUDENT`、`SID_TEACHER` 指向两个本地分词器目录，`SID_CACHE` 指向缓存文件，然后执行 `python -m unittest -v SFT.opd.test_opd`。测试使用随机初始化的微型 Qwen2 和合成 prompt，不读取 SFT 权重。未设置环境变量时只测试数据入口。
+在已分配 CPU 的计算节点设置 `SID_STUDENT`、`SID_TEACHER` 指向两个本地分词器目录，`SID_CACHE` 指向缓存文件，然后执行 `python -m unittest -v OPD.test_opd`。测试使用随机初始化的微型 Qwen2 和合成 prompt，不读取 SFT 权重。未设置环境变量时只测试数据入口。

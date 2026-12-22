@@ -14,4 +14,4 @@ cd /data/WindSigh/qilin/SAR
 export HF_HUB_OFFLINE=1 TOKENIZERS_PARALLELISM=false
 export SWANLAB_MODE="${SWANLAB_MODE:-local}"
 export SWANLAB_PROJECT="${SWANLAB_PROJECT:-qilin}"
-exec /data/WindSigh/conda_envs/trl/bin/python -m SFT.opd.train "$@"
+exec /data/WindSigh/conda_envs/trl/bin/python -m OPD.train "$@"

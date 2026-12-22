@@ -4,7 +4,9 @@ These Parquet shards contain the processed note fields used by the Qilin dataset
 
 - `note_idx`
 - `note_title`
-- `title_truncated` (Qwen3 token truncated title)
+- `title_content_truncated` (legacy shards only)
+
+New builds write `note_text_fields.parquet` with `note_idx`, `note_title`, and `title_truncated` (128 Qwen3 tokens). Use the new file for `--note-fields`, not the legacy shards.
 
 The original full note body is intentionally omitted. Each shard is compressed with Zstandard and is below GitHub's 100 MB per-file limit.
 
